@@ -64,6 +64,7 @@ import {
 
 import {
   buildWebsiteMarketStats,
+  normalizeRegionReportDates,
 } from "./buildWebsiteMarketStats.js";
 
 import {
@@ -270,26 +271,6 @@ async function main(): Promise<void> {
       attachmentFilenames,
     );
 
-  /*
-   * buildWebsiteMarketStats() already normalizes every regional row to
-   * the canonical TMO report date. Reuse those normalized Oregon rows
-   * for all downstream Portland analysis/content as a second line of
-   * defense against malformed or unexpectedly ordered PDF text.
-   */
-  const normalizedOregonStats:
-    ExtractedMarketStats | null =
-    oregonStats
-      ? {
-          ...oregonStats,
-          markets:
-            websiteMarketStats.markets.filter(
-              (market) =>
-                market.sourceRegion ===
-                "oregon",
-            ),
-        }
-      : null;
-
   const websiteMarketStatsUrl =
     await publishWebsiteMarketStats(
       websiteMarketStats,
@@ -312,7 +293,7 @@ async function main(): Promise<void> {
    * reporting workflow while still feeding WA data to the site.
    */
   if (
-    !normalizedOregonStats ||
+    !oregonStats ||
     !oregonPdf
   ) {
     console.log("");
@@ -350,7 +331,7 @@ async function main(): Promise<void> {
     },
 
     report:
-      normalizedOregonStats,
+      oregonStats,
   };
 
   const historicalPath =
@@ -371,7 +352,7 @@ async function main(): Promise<void> {
 
   const analysis =
     analyzeMarketStats(
-      normalizedOregonStats,
+      oregonStats,
     );
 
   const analysisPath =
@@ -391,14 +372,14 @@ async function main(): Promise<void> {
 
   const generatedContent =
     await generateMarketStatsContent(
-      normalizedOregonStats,
+      oregonStats,
       analysis,
     );
 
   const blog =
     generateMarketStatsBlog(
       generatedContent,
-      normalizedOregonStats,
+      oregonStats,
       analysis,
     );
 
@@ -442,7 +423,7 @@ async function main(): Promise<void> {
   try {
     const renderedInstagram =
       await generateAndMaybePublishMarketStatsInstagram(
-        normalizedOregonStats,
+        oregonStats,
         analysis,
         generatedContent,
       );
@@ -487,7 +468,7 @@ async function main(): Promise<void> {
 
   await sendMarketStatsReport(
     gmail,
-    normalizedOregonStats,
+    oregonStats,
     analysis,
     generatedContent,
     blog,
@@ -716,16 +697,23 @@ async function extractUsableRegionStats(
       return null;
     }
 
+    const markets =
+      normalizeRegionReportDates(
+        stats.markets,
+        pdf.filename,
+        region,
+      );
+
     console.log(
-      `${label} markets ready for website publish: ${stats.markets.length}`,
+      `${label} markets ready for website publish: ${markets.length}`,
     );
 
-    return stats;
+    return { ...stats, markets };
   } catch (
     error
   ) {
     console.warn(
-      `${label} TMO parsing failed. Existing ${label} website data will be preserved.`,
+      `Skipping this week's ${label} TMO update because the PDF could not be processed. Existing ${label} website data will be preserved.`,
     );
 
     if (

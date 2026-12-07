@@ -67,20 +67,7 @@ export function buildWebsiteMarketStats(
       ? attachmentFilenames
       : [attachmentFilenames];
 
-  /*
-   * Each regional TMO PDF represents one reporting period.
-   *
-   * The PDF text can contain other long-form dates, so a page-by-page
-   * date extraction can accidentally pick up an unrelated older date.
-   * Instead, determine one canonical page date for Oregon and one for
-   * Washington, then assign that date to every market row from that
-   * region before publishing the website JSON.
-   */
-  const normalizedMarkets =
-    normalizeRegionalReportDates(
-      stats.markets,
-      filenames,
-    );
+  const normalizedMarkets = stats.markets;
 
   const reportDate =
     extractBestReportDate(
@@ -154,65 +141,15 @@ export function buildWebsiteMarketStats(
   };
 }
 
-function normalizeRegionalReportDates(
+// Normalize each PDF before its rows are added to the combined website update.
+export function normalizeRegionReportDates(
   markets: MarketStats[],
-  filenames: string[],
-): MarketStats[] {
-  let normalized =
-    [...markets];
-
-  for (
-    const region
-    of [
-      "oregon",
-      "washington",
-    ] as const
-  ) {
-    normalized =
-      normalizeRegionReportDates(
-        normalized,
-        filenames,
-        region,
-      );
-  }
-
-  return normalized;
-}
-
-function normalizeRegionReportDates(
-  markets: MarketStats[],
-  filenames: string[],
+  regionFilename: string,
   region: MarketStatsRegion,
 ): MarketStats[] {
-  const regionMarkets =
-    markets.filter(
-      (market) =>
-        market.sourceRegion ===
-        region,
-    );
-
-  if (
-    regionMarkets.length ===
-    0
-  ) {
-    return markets;
-  }
-
-  const regionFilename =
-    findRegionFilename(
-      filenames,
-      region,
-    );
-
-  if (!regionFilename) {
-    throw new Error(
-      `Could not identify the ${region} TMO attachment filename. ` +
-        `Available attachment(s): ${filenames.join(", ")}`,
-    );
-  }
-
   const pageDates =
-    regionMarkets
+    markets
+      .filter((market) => market.sourceRegion === region)
       .map(
         (market) =>
           parseLongDate(
@@ -312,84 +249,6 @@ function normalizeRegionReportDates(
   );
 
   return normalized;
-}
-
-function findRegionFilename(
-  filenames: string[],
-  region: MarketStatsRegion,
-): string | null {
-  if (
-    region ===
-    "washington"
-  ) {
-    const explicitWashington =
-      filenames.find(
-        (filename) =>
-          /washington/i.test(
-            filename,
-          ),
-      );
-
-    if (explicitWashington) {
-      return explicitWashington;
-    }
-
-    const yearless =
-      filenames.find(
-        (filename) =>
-          /(?:^|[^0-9])\d{1,2}[.\-_]\d{1,2}\.pdf$/i.test(
-            filename,
-          ) &&
-          !/\d{1,2}[.\-_/]\d{1,2}[.\-_/]\d{2,4}(?=\.pdf\b)/i.test(
-            filename,
-          ),
-      );
-
-    return (
-      yearless ??
-      null
-    );
-  }
-
-  const explicitOregon =
-    filenames.find(
-      (filename) =>
-        /oregon/i.test(
-          filename,
-        ),
-    );
-
-  if (explicitOregon) {
-    return explicitOregon;
-  }
-
-  const fullDateFilename =
-    filenames.find(
-      (filename) =>
-        /\d{1,2}[.\-_/]\d{1,2}[.\-_/]\d{2,4}(?=\.pdf\b|\D|$)/i.test(
-          filename,
-        ) &&
-        !/washington/i.test(
-          filename,
-        ),
-    );
-
-  if (fullDateFilename) {
-    return fullDateFilename;
-  }
-
-  const nonWashington =
-    filenames.find(
-      (filename) =>
-        !/washington/i.test(
-          filename,
-        ),
-    );
-
-  return (
-    nonWashington ??
-    null
-  );
 }
 
 function findCanonicalPageDate(
@@ -589,6 +448,20 @@ function extractReportDateFromFilename(
   filename: string,
   pageDates: Date[],
 ): Date | null {
+  const isoDateMatch =
+    filename.match(
+      /(?:^|[^0-9])(\d{4})-(\d{2})-(\d{2})\.pdf$/i,
+    );
+
+  if (isoDateMatch) {
+    const [, year, month, day] = isoDateMatch;
+    return makeUtcDate(
+      Number(year),
+      Number(month),
+      Number(day),
+    );
+  }
+
   /*
    * Oregon example:
    * TMO-Reports-Week-of-8.3.26.pdf
