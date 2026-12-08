@@ -52,7 +52,7 @@ export function getOregonTmoGmailQuery(): string {
       "newer_than:10d",
       "has:attachment",
       `from:${OREGON_TMO_SENDER}`,
-      'subject:"TMO Reports"',
+      '{subject:"TMO Reports" subject:"Oregon TMO"}',
     ].join(" "),
   );
 }
