@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/weeklyPriceDrops/index.ts",
     "weekly": "tsx src/weeklyPriceDrops/index.ts",
-    "market-stats": "tsx src/marketStats/index.ts",
+    "market-stats": "npm run build && node dist/marketStats/index.js",
     "monthly-buyer-report": "tsx src/monthlyBuyerReport/index.ts",
     "auth:export": "tsx src/exportAuth.ts",
     "inspect": "tsx src/inspect.ts",

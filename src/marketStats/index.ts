@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
-import { google } from "googleapis";
+import { gmail as createGmail } from "googleapis/build/src/apis/gmail/index.js";
 
 import {
   authorize,
@@ -29,10 +31,6 @@ import {
 import {
   downloadMarketStatsPdf,
 } from "./downloadMarketStatsPdf.js";
-
-import {
-  extractMarketStats,
-} from "./extractMarketStats.js";
 
 import type {
   ExtractedMarketStats,
@@ -71,10 +69,6 @@ import {
   validateRegionalMarketStats,
 } from "./marketStatsHelpers.js";
 
-import {
-  updateWebsiteYoutube,
-} from "../youtube/index.js";
-
 import type {
   DownloadedMarketStatsPdf,
 } from "./downloadMarketStatsPdf.js";
@@ -83,11 +77,27 @@ import type {
   MarketStatsRegion,
 } from "./extractMarketStats.js";
 
-import {
-  generateAndMaybePublishMarketStatsInstagram,
-} from "../social/instagram/marketStatsInstagram.js";
-
 dotenv.config();
+
+function syncYoutube(): Promise<void> {
+  // Release YouTube's memory before starting Gmail and PDF processing.
+  const extension = import.meta.url.endsWith(".ts") ? ".ts" : ".js";
+  const entry = fileURLToPath(new URL(`../youtube/run${extension}`, import.meta.url));
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [...process.execArgv, entry], {
+      stdio: "inherit",
+    });
+    child.once("error", reject);
+    child.once("close", (code, signal) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new Error(`YouTube sync exited with ${signal ?? `code ${code}`}.`));
+      }
+    });
+  });
+}
 
 async function main(): Promise<void> {
   /*
@@ -96,7 +106,7 @@ async function main(): Promise<void> {
    * market stats should still continue and publish normally.
    */
   try {
-    await updateWebsiteYoutube();
+    await syncYoutube();
   } catch (error) {
     console.error(
       "YouTube sync failed; continuing with market stats without changing youtube.json.",
@@ -130,7 +140,7 @@ async function main(): Promise<void> {
   );
 
   const gmail =
-    google.gmail({
+    createGmail({
       version:
         "v1",
       auth,
@@ -421,6 +431,9 @@ async function main(): Promise<void> {
   let instagramImagePaths: string[] = [];
 
   try {
+    const { generateAndMaybePublishMarketStatsInstagram } =
+      await import("../social/instagram/marketStatsInstagram.js");
+
     const renderedInstagram =
       await generateAndMaybePublishMarketStatsInstagram(
         oregonStats,
@@ -663,6 +676,7 @@ async function extractUsableRegionStats(
   );
 
   try {
+    const { extractMarketStats } = await import("./extractMarketStats.js");
     const stats =
       await extractMarketStats(
         pdf.outputPath,

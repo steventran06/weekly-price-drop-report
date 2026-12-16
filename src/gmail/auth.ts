@@ -1,7 +1,7 @@
 import path from "node:path";
 import process from "node:process";
 import { authenticate } from "@google-cloud/local-auth";
-import { google } from "googleapis";
+import { auth as gmailAuth } from "googleapis/build/src/apis/gmail/index.js";
 
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
@@ -24,7 +24,7 @@ export async function authorize() {
   if (clientId && clientSecret && refreshToken) {
     console.log("Using environment-based Gmail authentication.");
 
-    const auth = new google.auth.OAuth2(
+    const auth = new gmailAuth.OAuth2(
       clientId,
       clientSecret,
     );

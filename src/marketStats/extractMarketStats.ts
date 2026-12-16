@@ -105,86 +105,93 @@ export async function extractMarketStats(
       pdfPath,
     );
 
-  const pdf =
-    await pdfjsLib.getDocument({
-      data:
-        new Uint8Array(
-          pdfBuffer,
-        ),
-    }).promise;
+  const loadingTask =
+    pdfjsLib.getDocument({
+      data: new Uint8Array(
+        pdfBuffer.buffer,
+        pdfBuffer.byteOffset,
+        pdfBuffer.byteLength,
+      ),
+    });
 
-  console.log(
-    `PDF contains ${pdf.numPages} page(s).`,
-  );
+  const markets: MarketStats[] = [];
+  const failedPages: number[] = [];
+  let pageCount: number;
 
-  const markets:
-    MarketStats[] = [];
-
-  const failedPages:
-    number[] = [];
-
-  for (
-    let pageNumber = 1;
-    pageNumber <=
-    pdf.numPages;
-    pageNumber++
-  ) {
-    const page =
-      await pdf.getPage(
-        pageNumber,
-      );
-
-    const textContent =
-      await page.getTextContent();
-
-    const pageText =
-      textContent.items
-        .map(
-          (item) => {
-            if (
-              "str" in item &&
-              typeof item.str ===
-                "string"
-            ) {
-              return item.str;
-            }
-
-            return "";
-          },
-        )
-        .filter(Boolean)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-
-    const market =
-      parseMarketPage(
-        pageText,
-        pageNumber,
-        options.region ?? null,
-      );
-
-    if (!market) {
-      failedPages.push(
-        pageNumber,
-      );
-
-      console.warn(
-        `Could not parse market totals on page ${pageNumber}.`,
-      );
-
-      continue;
-    }
-
-    markets.push(
-      market,
-    );
+  try {
+    const pdf = await loadingTask.promise;
+    pageCount = pdf.numPages;
 
     console.log(
-      `${pageNumber}. ${market.area} — ` +
-        `${market.propertyType} — ` +
-        `${market.monthsOfInventory ?? "N/A"} months inventory`,
+      `PDF contains ${pageCount} page(s).`,
     );
+
+    for (
+      let pageNumber = 1;
+      pageNumber <=
+      pageCount;
+      pageNumber++
+    ) {
+      const page =
+        await pdf.getPage(
+          pageNumber,
+        );
+
+      const textContent =
+        await page.getTextContent();
+      page.cleanup();
+
+      const pageText =
+        textContent.items
+          .map(
+            (item) => {
+              if (
+                "str" in item &&
+                typeof item.str ===
+                  "string"
+              ) {
+                return item.str;
+              }
+
+              return "";
+            },
+          )
+          .filter(Boolean)
+          .join(" ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+      const market =
+        parseMarketPage(
+          pageText,
+          pageNumber,
+          options.region ?? null,
+        );
+
+      if (!market) {
+        failedPages.push(
+          pageNumber,
+        );
+
+        console.warn(
+          `Could not parse market totals on page ${pageNumber}.`,
+        );
+
+        continue;
+      }
+
+      markets.push(
+        market,
+      );
+
+      console.log(
+        `${pageNumber}. ${market.area} — ` +
+          `${market.propertyType} — ` +
+          `${market.monthsOfInventory ?? "N/A"} months inventory`,
+      );
+    }
+  } finally {
+    await loadingTask.destroy();
   }
 
   const result:
@@ -198,8 +205,7 @@ export async function extractMarketStats(
         new Date()
           .toISOString(),
 
-      pageCount:
-        pdf.numPages,
+      pageCount,
 
       failedPages,
 
