@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { getOpenAIModel } from "../analysis/openaiClient.js";
 
 import type {
   ExtractedMarketStats,
@@ -54,9 +55,7 @@ export async function generateMarketStatsContent(
       apiKey,
     });
 
-  const model =
-    process.env.OPENAI_MODEL?.trim() ||
-    "gpt-5-mini";
+  const model = getOpenAIModel();
 
   console.log("");
   console.log(

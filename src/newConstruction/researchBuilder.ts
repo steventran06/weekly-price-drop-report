@@ -396,9 +396,7 @@ export async function researchBuilder(
   verifiedDate: string,
 ): Promise<BuilderResearchResult> {
   const client = createOpenAIClient();
-  const model =
-    process.env.NEW_CONSTRUCTION_OPENAI_MODEL?.trim() ||
-    getOpenAIModel();
+  const model = getOpenAIModel(process.env.NEW_CONSTRUCTION_OPENAI_MODEL);
 
   const timeoutMs = readPositiveInteger(
     process.env.NEW_CONSTRUCTION_RESEARCH_TIMEOUT_MS,
